@@ -1,0 +1,35 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Virtual environment (use exact names only, do NOT exclude env/ which is our trading module)
+venv/
+.venv/
+
+
+# Outputs & model cache
+outputs/
+*.pth
+*.db
+
+# Streamlit local config
+.streamlit/secrets.toml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Windows batch (不需要雲端)
+start.bat
+
+# Backup files
+*.bak*
+*.tmp
