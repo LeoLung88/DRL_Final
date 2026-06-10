@@ -568,14 +568,53 @@ def add_library_smc_features(df: pd.DataFrame, prefix: str, swing_length: int = 
         return df
 
     out = df.copy()
-    ohlc = out[["open", "high", "low", "close", "volume"]].copy()
-    swing = smc.swing_highs_lows(ohlc, swing_length=swing_length)
-    fvg = smc.fvg(ohlc, join_consecutive=False)
-    bos = smc.bos_choch(ohlc, swing)
-    ob = smc.ob(ohlc, swing)
-    liquidity = smc.liquidity(ohlc, swing)
-    prev_hl = smc.previous_high_low(ohlc)
-    retr = smc.retracements(ohlc, swing)
+    # Force cast to float64 to prevent dtype mismatch or nullable types causing groupby cummax issues
+    ohlc = out[["open", "high", "low", "close", "volume"]].astype("float64").copy()
+
+    # Define fallback DataFrames with NaNs
+    swing = pd.DataFrame({"HighLow": np.nan, "Level": np.nan}, index=ohlc.index)
+    fvg = pd.DataFrame({"FVG": np.nan, "Top": np.nan, "Bottom": np.nan, "MitigatedIndex": np.nan}, index=ohlc.index)
+    bos = pd.DataFrame({"BOS": np.nan, "CHOCH": np.nan, "Level": np.nan, "BrokenIndex": np.nan}, index=ohlc.index)
+    ob = pd.DataFrame({"OB": np.nan, "Top": np.nan, "Bottom": np.nan, "OBVolume": np.nan, "MitigatedIndex": np.nan, "Percentage": np.nan}, index=ohlc.index)
+    liquidity = pd.DataFrame({"Liquidity": np.nan, "Level": np.nan, "End": np.nan, "Swept": np.nan}, index=ohlc.index)
+    prev_hl = pd.DataFrame({"PreviousHigh": np.nan, "PreviousLow": np.nan, "BrokenHigh": np.nan, "BrokenLow": np.nan}, index=ohlc.index)
+    retr = pd.DataFrame({"Direction": np.nan, "CurrentRetracement%": np.nan, "DeepestRetracement%": np.nan}, index=ohlc.index)
+
+    # Safely compute features
+    try:
+        swing = smc.swing_highs_lows(ohlc, swing_length=swing_length)
+    except Exception as e:
+        print(f"Warning: smc.swing_highs_lows failed: {e}")
+
+    try:
+        fvg = smc.fvg(ohlc, join_consecutive=False)
+    except Exception as e:
+        print(f"Warning: smc.fvg failed: {e}")
+
+    try:
+        bos = smc.bos_choch(ohlc, swing)
+    except Exception as e:
+        print(f"Warning: smc.bos_choch failed: {e}")
+
+    try:
+        ob = smc.ob(ohlc, swing)
+    except Exception as e:
+        print(f"Warning: smc.ob failed: {e}")
+
+    try:
+        liquidity = smc.liquidity(ohlc, swing)
+    except Exception as e:
+        print(f"Warning: smc.liquidity failed: {e}")
+
+    try:
+        prev_hl = smc.previous_high_low(ohlc)
+    except Exception as e:
+        print(f"Warning: smc.previous_high_low failed: {e}")
+
+    try:
+        retr = smc.retracements(ohlc, swing)
+    except Exception as e:
+        print(f"Warning: smc.retracements failed: {e}")
 
     out[f"{prefix}_lib_swing_highlow"] = swing["HighLow"].astype(float).values
     out[f"{prefix}_lib_swing_level"] = swing["Level"].astype(float).values
@@ -612,6 +651,7 @@ def add_library_smc_features(df: pd.DataFrame, prefix: str, swing_length: int = 
             out[f"{prefix}_lib_retr_{col.lower()}"] = retr[col].astype(float).values
 
     return out
+
 
 
 def prepare_timeframe_features(df, prefix, cfg):
@@ -1044,6 +1084,10 @@ def prepare_data_for_chart(df: pd.DataFrame, rolling_window: int) -> pd.DataFram
     try:
         from smartmoneyconcepts import smc
         df_smc = df.copy()
+        # Force cast to float64 to prevent pandas nullable types or object dtype causing groupby cummax issues
+        for col in ["open", "high", "low", "close", "volume"]:
+            if col in df_smc.columns:
+                df_smc[col] = df_smc[col].astype("float64")
         shl = smc.swing_highs_lows(df_smc)
         fvg = smc.fvg(df_smc)
         ob = smc.ob(df_smc, shl)
@@ -1061,8 +1105,8 @@ def prepare_data_for_chart(df: pd.DataFrame, rolling_window: int) -> pd.DataFram
         df["old_low"] = phl["PreviousLow"].ffill().fillna(df["low"])
         df["dist_old_high"] = (df["old_high"] - df["close"]) / df["close"] * 100
         df["dist_old_low"] = (df["close"] - df["old_low"]) / df["close"] * 100
-    except ImportError:
-        print("smartmoneyconcepts not installed, chart SMC features unavailable")
+    except Exception as e:
+        print(f"Warning: SMC features calculation for chart failed: {e}")
         df["fvg"] = 0
         df["fvg_top"] = np.nan
         df["fvg_bottom"] = np.nan
